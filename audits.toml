@@ -262,6 +262,14 @@ notes = "yay they got rid of the test data and weird scripts"
 delta = "1.12.2 -> 1.13.1"
 criteria = "skimmed"
 
+[[audits.regex]]
+delta = "1.13.1 -> 1.13.2"
+criteria = "no-sus-blobs"
+
+[[audits.regex]]
+delta = "1.13.1 -> 1.13.2"
+criteria = "skimmed"
+
 [[audits.addr2line]]
 delta = "0.24.2 -> 0.25.1"
 criteria = "skimmed"
