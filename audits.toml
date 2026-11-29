@@ -3353,3 +3353,11 @@ criteria = "no-sus-blobs"
 [[audits.tokio-util]]
 delta = "0.7.17 -> 0.7.20"
 criteria = "skimmed"
+
+[[audits.tokio-stream]]
+delta = "0.1.17 -> 0.1.19"
+criteria = "no-sus-blobs"
+
+[[audits.tokio-stream]]
+delta = "0.1.17 -> 0.1.19"
+criteria = "skimmed"
