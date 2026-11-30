@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 xfnw
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+[package]
+name = "append-kv-tools"
+version = "0.1.0"
+edition = "2024"
+license = "EUPL-1.2"
+repository.workspace = true
+
+[dependencies]
+append-kv = { version = "0.1.0", path = "../append-kv" }
+argh = { version = "0.1.19", default-features = false, features = ["help"] }
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "io-std"] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "akv"
+path = "src/main.rs"

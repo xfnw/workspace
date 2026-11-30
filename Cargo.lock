@@ -21,6 +21,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "append-kv-tools"
+version = "0.1.0"
+dependencies = [
+ "append-kv",
+ "argh",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "appendhttpd"
 version = "0.1.0"
 dependencies = [
