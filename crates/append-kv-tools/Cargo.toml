@@ -13,6 +13,7 @@ repository.workspace = true
 append-kv = { version = "0.1.0", path = "../append-kv" }
 argh = { version = "0.1.19", default-features = false, features = ["help"] }
 percent-encoding = "2.3.2"
+regex = { version = "1.13.1", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "io-std"] }
 

@@ -5,6 +5,7 @@
 use append_kv::AppendKV;
 use argh::{FromArgs, from_env};
 use percent_encoding::{CONTROLS, percent_decode_str, percent_encode};
+use regex::bytes::RegexSet;
 use std::{borrow::Cow, error::Error, path::PathBuf};
 use tokio::{
     fs::File,
@@ -64,6 +65,9 @@ struct AddArgs {
 #[argh(subcommand, name = "vacuum")]
 #[argh(help_triggers("-h", "--help"))]
 struct VacuumArgs {
+    /// skip records with key matching regex pattern
+    #[argh(option, arg_name = "pattern")]
+    exclude: Vec<String>,
     #[argh(positional)]
     destination_file: PathBuf,
 }
@@ -126,12 +130,18 @@ async fn add(mut db_file: File, db: AppendKV, args: AddArgs) -> Result<(), Box<d
 }
 
 async fn vacuum(db_file: File, db: AppendKV, args: VacuumArgs) -> Result<(), Box<dyn Error>> {
+    let exclude = RegexSet::new(args.exclude)?;
+
     let mut new_file = BufWriter::new(File::create_new(args.destination_file).await?);
     let new_db = AppendKV::open(&mut new_file).await?;
     let mut db_file = BufReader::new(db_file);
     let keys: Vec<_> = db.inner().keys().collect();
 
     for key in keys {
+        if exclude.is_match(&key) {
+            continue;
+        }
+
         let mut len = db.get(&mut db_file, &key).await?;
         new_db.insert(&mut new_file, &key, len).await?;
 

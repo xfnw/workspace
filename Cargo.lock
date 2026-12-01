@@ -27,6 +27,7 @@ dependencies = [
  "append-kv",
  "argh",
  "percent-encoding",
+ "regex",
  "tempfile",
  "tokio",
 ]
