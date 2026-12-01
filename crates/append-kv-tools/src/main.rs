@@ -9,7 +9,10 @@ use regex::bytes::RegexSet;
 use std::{borrow::Cow, error::Error, path::PathBuf};
 use tokio::{
     fs::File,
-    io::{AsyncBufReadExt, AsyncSeekExt, AsyncWriteExt, BufReader, BufWriter, copy, stdin, stdout},
+    io::{
+        AsyncBufRead, AsyncBufReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt, BufReader,
+        BufWriter, copy, stdin, stdout,
+    },
 };
 
 /// tools for append-kv
@@ -72,6 +75,25 @@ struct VacuumArgs {
     destination_file: PathBuf,
 }
 
+async fn copy_exact<R, W>(src: &mut R, dest: &mut W, mut len: u64) -> std::io::Result<()>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    while len > 0 {
+        let buf = src.fill_buf().await?;
+        #[expect(clippy::cast_possible_truncation)]
+        let consume = std::cmp::min(buf.len() as u64, len) as usize;
+
+        dest.write_all(&buf[..consume]).await?;
+
+        src.consume(consume);
+        len -= consume as u64;
+    }
+
+    Ok(())
+}
+
 async fn list(db: AppendKV) -> Result<(), Box<dyn Error>> {
     let mut stdout = stdout();
 
@@ -89,20 +111,10 @@ async fn list(db: AppendKV) -> Result<(), Box<dyn Error>> {
 async fn get(db_file: File, db: AppendKV, args: GetArgs) -> Result<(), Box<dyn Error>> {
     let mut db_file = BufReader::new(db_file);
     let key: Cow<[u8]> = percent_decode_str(&args.key).into();
-    let mut len = db.get(&mut db_file, &key).await?;
+    let len = db.get(&mut db_file, &key).await?;
     let mut stdout = stdout();
 
-    while len > 0 {
-        db_file.fill_buf().await?;
-        let buf = db_file.buffer();
-        #[expect(clippy::cast_possible_truncation)]
-        let consume = std::cmp::min(buf.len() as u64, len) as usize;
-
-        stdout.write_all(&buf[..consume]).await?;
-
-        db_file.consume(consume);
-        len -= consume as u64;
-    }
+    copy_exact(&mut db_file, &mut stdout, len).await?;
 
     Ok(())
 }
@@ -122,21 +134,7 @@ async fn add(mut db_file: File, db: AppendKV, args: AddArgs) -> Result<(), Box<d
 
     let key: Cow<[u8]> = percent_decode_str(&args.key).into();
     db.insert_consistent(&mut db_file, &key, len, async move |f| {
-        let mut len = len;
-
-        while len > 0 {
-            source.fill_buf().await?;
-            let buf = source.buffer();
-            #[expect(clippy::cast_possible_truncation)]
-            let consume = std::cmp::min(buf.len() as u64, len) as usize;
-
-            f.write_all(&buf[..consume]).await?;
-
-            source.consume(consume);
-            len -= consume as u64;
-        }
-
-        Ok::<(), Box<dyn Error>>(())
+        copy_exact(&mut source, f, len).await
     })
     .await??;
 
@@ -156,20 +154,10 @@ async fn vacuum(db_file: File, db: AppendKV, args: VacuumArgs) -> Result<(), Box
             continue;
         }
 
-        let mut len = db.get(&mut db_file, &key).await?;
+        let len = db.get(&mut db_file, &key).await?;
         new_db.insert(&mut new_file, &key, len).await?;
 
-        while len > 0 {
-            db_file.fill_buf().await?;
-            let buf = db_file.buffer();
-            #[expect(clippy::cast_possible_truncation)]
-            let consume = std::cmp::min(buf.len() as u64, len) as usize;
-
-            new_file.write_all(&buf[..consume]).await?;
-
-            db_file.consume(consume);
-            len -= consume as u64;
-        }
+        copy_exact(&mut db_file, &mut new_file, len).await?;
     }
 
     new_file.flush().await?;
