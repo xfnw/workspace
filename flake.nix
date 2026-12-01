@@ -94,6 +94,7 @@
         });
         members = {
           appendhttpd = buildPackage "appendhttpd" [ "append-kv" ];
+          append-kv-tools = (buildPackage "append-kv-tools" [ "append-kv" ]).overrideAttrs { meta.mainProgram = "akv"; };
           gekker = buildPackage "gekker" [ "irc-connect" ];
           maw = buildPackage "maw" [ ];
           offerparty = buildPackage "offerparty" [ "foxerror" "irc-connect" ];
