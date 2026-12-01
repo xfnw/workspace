@@ -6,7 +6,7 @@ use append_kv::AppendKV;
 use argh::{FromArgs, from_env};
 use percent_encoding::{CONTROLS, percent_decode_str, percent_encode};
 use regex::bytes::RegexSet;
-use std::{borrow::Cow, error::Error, path::PathBuf};
+use std::{borrow::Cow, error::Error, io, path::PathBuf};
 use tokio::{
     fs::File,
     io::{
@@ -75,13 +75,17 @@ struct VacuumArgs {
     destination_file: PathBuf,
 }
 
-async fn copy_exact<R, W>(src: &mut R, dest: &mut W, mut len: u64) -> std::io::Result<()>
+async fn copy_exact<R, W>(src: &mut R, dest: &mut W, mut len: u64) -> io::Result<()>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
     while len > 0 {
         let buf = src.fill_buf().await?;
+        if buf.is_empty() {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "early eof"));
+        }
+
         #[expect(clippy::cast_possible_truncation)]
         let consume = std::cmp::min(buf.len() as u64, len) as usize;
 
@@ -128,7 +132,7 @@ async fn add(mut db_file: File, db: AppendKV, args: AddArgs) -> Result<(), Box<d
         tmp
     };
 
-    let len = source.seek(std::io::SeekFrom::End(0)).await?;
+    let len = source.seek(io::SeekFrom::End(0)).await?;
     source.rewind().await?;
     let mut source = BufReader::new(source);
 
