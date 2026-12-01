@@ -108,21 +108,35 @@ async fn get(db_file: File, db: AppendKV, args: GetArgs) -> Result<(), Box<dyn E
 }
 
 async fn add(mut db_file: File, db: AppendKV, args: AddArgs) -> Result<(), Box<dyn Error>> {
-    let mut tmp = File::from_std(tokio::task::spawn_blocking(tempfile::tempfile).await??);
-
-    if let Some(name) = args.value_file {
-        let mut source = File::open(name).await?;
-        copy(&mut source, &mut tmp).await?;
+    let mut source = if let Some(name) = args.value_file {
+        File::open(name).await?
     } else {
+        let mut tmp = File::from_std(tokio::task::spawn_blocking(tempfile::tempfile).await??);
         copy(&mut stdin(), &mut tmp).await?;
-    }
+        tmp
+    };
 
-    let len = tmp.stream_position().await?;
-    tmp.rewind().await?;
+    let len = source.seek(std::io::SeekFrom::End(0)).await?;
+    source.rewind().await?;
+    let mut source = BufReader::new(source);
 
     let key: Cow<[u8]> = percent_decode_str(&args.key).into();
     db.insert_consistent(&mut db_file, &key, len, async move |f| {
-        copy(&mut tmp, f).await
+        let mut len = len;
+
+        while len > 0 {
+            source.fill_buf().await?;
+            let buf = source.buffer();
+            #[expect(clippy::cast_possible_truncation)]
+            let consume = std::cmp::min(buf.len() as u64, len) as usize;
+
+            f.write_all(&buf[..consume]).await?;
+
+            source.consume(consume);
+            len -= consume as u64;
+        }
+
+        Ok::<(), Box<dyn Error>>(())
     })
     .await??;
 
