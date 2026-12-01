@@ -26,6 +26,7 @@ version = "0.1.0"
 dependencies = [
  "append-kv",
  "argh",
+ "percent-encoding",
  "tempfile",
  "tokio",
 ]

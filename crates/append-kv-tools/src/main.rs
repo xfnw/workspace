@@ -4,7 +4,8 @@
 
 use append_kv::AppendKV;
 use argh::{FromArgs, from_env};
-use std::{error::Error, path::PathBuf};
+use percent_encoding::{CONTROLS, percent_decode_str, percent_encode};
+use std::{borrow::Cow, error::Error, path::PathBuf};
 use tokio::{
     fs::File,
     io::{AsyncBufReadExt, AsyncSeekExt, AsyncWriteExt, BufReader, BufWriter, copy, stdin, stdout},
@@ -29,7 +30,7 @@ enum Cmds {
     Vacuum(VacuumArgs),
 }
 
-/// insecurely list keys
+/// list percent-encoded keys
 #[derive(Debug, FromArgs)]
 #[argh(subcommand, name = "list")]
 #[argh(help_triggers("-h", "--help"))]
@@ -40,6 +41,7 @@ struct ListArgs {}
 #[argh(subcommand, name = "get")]
 #[argh(help_triggers("-h", "--help"))]
 struct GetArgs {
+    /// percent-encoded key
     #[argh(positional)]
     key: String,
 }
@@ -49,8 +51,10 @@ struct GetArgs {
 #[argh(subcommand, name = "add")]
 #[argh(help_triggers("-h", "--help"))]
 struct AddArgs {
+    /// percent-encoded key
     #[argh(positional)]
     key: String,
+    /// file to read value from, or stdin if unspecified
     #[argh(positional)]
     value_file: Option<PathBuf>,
 }
@@ -69,7 +73,9 @@ async fn list(db: AppendKV) -> Result<(), Box<dyn Error>> {
 
     let keys: Vec<_> = db.inner().keys().collect();
     for key in keys {
-        stdout.write_all(&key).await?;
+        for s in percent_encode(&key, CONTROLS) {
+            stdout.write_all(s.as_bytes()).await?;
+        }
         stdout.write_u8(b'\n').await?;
     }
 
@@ -78,7 +84,8 @@ async fn list(db: AppendKV) -> Result<(), Box<dyn Error>> {
 
 async fn get(db_file: File, db: AppendKV, args: GetArgs) -> Result<(), Box<dyn Error>> {
     let mut db_file = BufReader::new(db_file);
-    let mut len = db.get(&mut db_file, &args.key).await?;
+    let key: Cow<[u8]> = percent_decode_str(&args.key).into();
+    let mut len = db.get(&mut db_file, &key).await?;
     let mut stdout = stdout();
 
     while len > 0 {
@@ -109,7 +116,8 @@ async fn add(mut db_file: File, db: AppendKV, args: AddArgs) -> Result<(), Box<d
     let len = tmp.stream_position().await?;
     tmp.rewind().await?;
 
-    db.insert_consistent(&mut db_file, args.key, len, async move |f| {
+    let key: Cow<[u8]> = percent_decode_str(&args.key).into();
+    db.insert_consistent(&mut db_file, &key, len, async move |f| {
         copy(&mut tmp, f).await
     })
     .await??;
