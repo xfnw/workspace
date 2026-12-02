@@ -1141,6 +1141,14 @@ criteria = "no-sus-blobs"
 delta = "2.9.4 -> 2.10.0"
 criteria = "skimmed"
 
+[[audits.bitflags]]
+version = "2.13.2"
+criteria = "no-sus-blobs"
+
+[[audits.bitflags]]
+version = "2.13.2"
+criteria = "skimmed"
+
 [[audits.mio]]
 delta = "1.0.4 -> 1.1.0"
 criteria = "no-sus-blobs"
