@@ -68,6 +68,9 @@ struct AddArgs {
 #[argh(subcommand, name = "vacuum")]
 #[argh(help_triggers("-h", "--help"))]
 struct VacuumArgs {
+    /// only include records with key matching regex pattern
+    #[argh(option, arg_name = "pattern")]
+    include: Vec<String>,
     /// skip records with key matching regex pattern
     #[argh(option, arg_name = "pattern")]
     exclude: Vec<String>,
@@ -146,6 +149,11 @@ async fn add(mut db_file: File, db: AppendKV, args: AddArgs) -> Result<(), Box<d
 }
 
 async fn vacuum(db_file: File, db: AppendKV, args: VacuumArgs) -> Result<(), Box<dyn Error>> {
+    let include = if args.include.is_empty() {
+        RegexSet::new([""])?
+    } else {
+        RegexSet::new(args.include)?
+    };
     let exclude = RegexSet::new(args.exclude)?;
 
     let mut new_file = BufWriter::new(File::create_new(args.destination_file).await?);
@@ -154,7 +162,7 @@ async fn vacuum(db_file: File, db: AppendKV, args: VacuumArgs) -> Result<(), Box
     let keys: Vec<_> = db.inner().keys().collect();
 
     for key in keys {
-        if exclude.is_match(&key) {
+        if !include.is_match(&key) || exclude.is_match(&key) {
             continue;
         }
 
