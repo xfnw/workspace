@@ -167,22 +167,6 @@ criteria = "no-sus-blobs"
 version = "0.72.1"
 criteria = "skimmed"
 
-[[exempt.bitflags]]
-version = "2.9.4"
-criteria = "no-sus-blobs"
-
-[[exempt.bitflags]]
-version = "2.9.4"
-criteria = "skimmed"
-
-[[exempt.bytes]]
-version = "1.10.1"
-criteria = "no-sus-blobs"
-
-[[exempt.bytes]]
-version = "1.10.1"
-criteria = "skimmed"
-
 [[exempt.cc]]
 version = "1.2.38"
 criteria = "no-sus-blobs"
