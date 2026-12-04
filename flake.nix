@@ -35,7 +35,7 @@
             pnameSuffix = "-deps";
             cargoArtifacts = args.cargoArtifacts or null;
             cargoVendorDir = args.cargoVendorDir or (crane'.vendorCargoDeps dargs);
-            env.CRANE_BUILD_DEPS_ONLY = 1;
+            env = (args.env or { }) // { CRANE_BUILD_DEPS_ONLY = 1; };
             buildPhaseCargoCommand = ''
               ${optionalString doCheck "${cargoCheckCommand} ${cargoExtraArgs} ${cargoCheckExtraArgs}"}
               ${cargoBuildCommand} ${cargoExtraArgs}
@@ -56,6 +56,9 @@
               ./crates/vancouver/tests/data/violation/Cargo.lock
             ];
           };
+          nativeBuildInputs = [ pkgs.pkgconf ];
+          buildInputs = [ pkgs.aws-lc ];
+          env.AWS_LC_SYS_USE_SYSTEM = true;
         };
         cargoArtifacts = buildDepsOnly common;
         commonFileSet = fileset.union ./Cargo.toml ./Cargo.lock;
@@ -150,7 +153,7 @@
                 --binary-path target/debug \
                 -s . -t html -o $out
             '';
-            env = {
+            env = (common.env or { }) // {
               # TODO: add --persist-doctests once stabilized,
               # so we can get doctest coverage too
               # https://github.com/rust-lang/rust/issues/56925

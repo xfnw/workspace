@@ -88,6 +88,10 @@ criteria = "too-big-to-fail"
 version = "1.18.1"
 criteria = "too-big-to-fail"
 
+[[audits.aws-lc-rs]]
+version = "1.19.0"
+criteria = "too-big-to-fail"
+
 [[audits.aws-lc-sys]]
 version = "0.32.1"
 criteria = "too-big-to-fail"
@@ -110,6 +114,10 @@ criteria = "no-sus-blobs"
 
 [[audits.aws-lc-sys]]
 version = "0.45.0"
+criteria = "too-big-to-fail"
+
+[[audits.aws-lc-sys]]
+version = "0.47.0"
 criteria = "too-big-to-fail"
 
 [[audits.tokio-rustls]]
