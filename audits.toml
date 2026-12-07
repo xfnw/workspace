@@ -3407,3 +3407,11 @@ criteria = "no-sus-blobs"
 [[audits.tokio-stream]]
 delta = "0.1.17 -> 0.1.19"
 criteria = "skimmed"
+
+[[audits.zmij]]
+version = "1.0.23"
+criteria = "no-sus-blobs"
+
+[[audits.zmij]]
+version = "1.0.23"
+criteria = "skimmed"
