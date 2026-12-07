@@ -13,10 +13,9 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
         inherit (pkgs.lib) attrValues concatLines fileset genAttrs map optionalString;
-        crane' = crane.mkLib pkgs;
-        # simplified crane'.buildDepsOnly that allows artifacts
-        buildDepsOnly =
-          {
+        crane' = (crane.mkLib pkgs).overrideScope (final: prev: {
+          # simplified buildDepsOnly that allows artifacts
+          buildDepsOnly = {
             pname,
             version,
             cargoExtraArgs ? "--locked",
@@ -27,14 +26,14 @@
             cargoTestExtraArgs ? "--no-run",
             ...
           }@args: let
-            src = crane'.mkDummySrc args;
+            src = final.mkDummySrc args;
             dargs = args // { inherit src; };
             doCheck = args.doCheck or true;
-          in crane'.mkCargoDerivation (args // {
+          in final.mkCargoDerivation (args // {
             inherit src doCheck;
             pnameSuffix = "-deps";
             cargoArtifacts = args.cargoArtifacts or null;
-            cargoVendorDir = args.cargoVendorDir or (crane'.vendorCargoDeps dargs);
+            cargoVendorDir = args.cargoVendorDir or (final.vendorCargoDeps dargs);
             env = (args.env or { }) // { CRANE_BUILD_DEPS_ONLY = 1; };
             buildPhaseCargoCommand = ''
               ${optionalString doCheck "${cargoCheckCommand} ${cargoExtraArgs} ${cargoCheckExtraArgs}"}
@@ -45,6 +44,7 @@
             '';
             doInstallCargoArtifacts = true;
           });
+        });
         src = ./.;
         common = {
           pname = "workspace";
@@ -60,7 +60,7 @@
           buildInputs = [ pkgs.aws-lc ];
           env.AWS_LC_SYS_USE_SYSTEM = true;
         };
-        cargoArtifacts = buildDepsOnly common;
+        cargoArtifacts = crane'.buildDepsOnly common;
         commonFileSet = fileset.union ./Cargo.toml ./Cargo.lock;
         buildPackage = pname: deps: let
           inherit (crane'.crateNameFromCargoToml {
@@ -80,7 +80,7 @@
           };
         in crane'.buildPackage (common // {
           inherit pname version src cargoExtraArgs;
-          cargoArtifacts = buildDepsOnly (common // {
+          cargoArtifacts = crane'.buildDepsOnly (common // {
             inherit pname version src cargoExtraArgs cargoArtifacts;
             extraDummyScript = ''
               # mkDummySrc tries to eat workspace lints. put them back
