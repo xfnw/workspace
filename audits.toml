@@ -2559,6 +2559,14 @@ criteria = "no-sus-blobs"
 delta = "0.2.17 -> 0.2.18"
 criteria = "skimmed"
 
+[[audits.pin-project-lite]]
+delta = "0.2.18 -> 0.2.19"
+criteria = "no-sus-blobs"
+
+[[audits.pin-project-lite]]
+delta = "0.2.18 -> 0.2.19"
+criteria = "skimmed"
+
 [[audits.http-body-util]]
 delta = "0.1.3 -> 0.1.4"
 criteria = "no-sus-blobs"
