@@ -481,10 +481,18 @@ mod tests {
     #[test]
     fn tree_unmark() {
         let mut tree = MarkTree::new();
+        tree.unmark([true, true].into_iter());
+        assert!(!tree.is_marked([true, false].into_iter()));
+        assert!(!tree.is_marked([true, true].into_iter()));
+        assert!(!tree.is_marked([true, true, false].into_iter()));
         tree.mark([true].into_iter());
         assert!(tree.is_marked([true].into_iter()));
         assert!(tree.is_marked([true, false].into_iter()));
         assert!(tree.is_marked([true, true].into_iter()));
+        tree.unmark([true, true].into_iter());
+        assert!(tree.is_marked([true, false].into_iter()));
+        assert!(!tree.is_marked([true, true].into_iter()));
+        assert!(!tree.is_marked([true, true, false].into_iter()));
         tree.unmark([true, true].into_iter());
         assert!(tree.is_marked([true, false].into_iter()));
         assert!(!tree.is_marked([true, true].into_iter()));
@@ -518,12 +526,17 @@ mod tests {
                 .into_parts(),
             (IpAddr::from_str("1.2.3.4").unwrap(), 31)
         );
+        assert_eq!(IpRange::from_str("::").unwrap().to_string(), "::/128");
         assert_eq!(
             IpRange::from_str("fe80::/10").unwrap().to_string(),
             "fe80::/10"
         );
         assert_eq!(
             IpRange::from_str("127.6.2.1/33"),
+            Err(ParseIpRangeError::MaskTooBig)
+        );
+        assert_eq!(
+            IpRange::from_str("255.255.255.255/18446744073709551615"),
             Err(ParseIpRangeError::MaskTooBig)
         );
         assert_eq!(
