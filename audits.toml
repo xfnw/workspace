@@ -3423,3 +3423,11 @@ criteria = "no-sus-blobs"
 [[audits.zmij]]
 version = "1.0.23"
 criteria = "skimmed"
+
+[[audits.serde_json]]
+delta = "1.0.145 -> 1.0.157"
+criteria = "no-sus-blobs"
+
+[[audits.serde_json]]
+delta = "1.0.145 -> 1.0.157"
+criteria = "skimmed"
