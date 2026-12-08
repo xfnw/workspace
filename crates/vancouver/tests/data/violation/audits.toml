@@ -33,3 +33,11 @@ criteria = "woof"
 [[audits.cfg-if]]
 violation = "1.0.4"
 criteria = "woof"
+
+[[audits.memchr]]
+violation = "2.8.4"
+criteria = "woof"
+
+[[audits.memchr]]
+version = "2.8.4"
+criteria = "woof"

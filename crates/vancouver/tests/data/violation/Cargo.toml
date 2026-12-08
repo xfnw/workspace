@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 cfg-if = "=1.0.4"
 equivalent = "=1.0.2"
+memchr = "2.8.4"
 try-lock = "=0.2.4"
 
 [workspace]
