@@ -120,7 +120,7 @@ fn split_bit(bit: u64) -> (u64, u8) {
 
 #[cfg(test)]
 mod tests {
-    use super::BloomFilter;
+    use super::{BloomFilter, split_bit};
     use std::io;
 
     #[test]
@@ -137,5 +137,11 @@ mod tests {
         assert!(!bloom.contains("woem"));
 
         Ok(())
+    }
+
+    #[test]
+    fn check_split_bit() {
+        assert_eq!(split_bit(0b1101_1010), (0b11011, 0b100));
+        assert_eq!(split_bit(u64::MAX), (0x1fff_ffff_ffff_ffff, 0b1000_0000));
     }
 }
