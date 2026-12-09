@@ -178,7 +178,7 @@ impl fmt::Display for VersionPart {
 
 #[cfg(test)]
 mod tests {
-    use super::Version;
+    use super::{Version, VersionPart};
 
     #[test]
     fn version_sort() {
@@ -247,6 +247,31 @@ mod tests {
             .iter()
             .map(|&s| Version::new(s))
             .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn version_parse() {
+        assert_eq!(
+            Version::new("1.2.3").0,
+            [
+                VersionPart::Number("1".to_string()),
+                VersionPart::String(".".to_string()),
+                VersionPart::Number("2".to_string()),
+                VersionPart::String(".".to_string()),
+                VersionPart::Number("3".to_string()),
+            ]
+        );
+        assert_eq!(
+            Version::new("69.67-meow.1").0,
+            [
+                VersionPart::Number("69".to_string()),
+                VersionPart::String(".".to_string()),
+                VersionPart::Number("67".to_string()),
+                VersionPart::Dash,
+                VersionPart::String("meow.".to_string()),
+                VersionPart::Number("1".to_string()),
+            ]
         );
     }
 }
