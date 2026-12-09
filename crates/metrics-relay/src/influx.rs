@@ -8,7 +8,6 @@ pub struct InfluxLine {
     pub name: String,
     pub labels: BTreeMap<String, String>,
     pub fields: BTreeMap<String, f64>,
-    pub _timestamp: Option<f64>,
 }
 
 impl InfluxLine {
@@ -36,20 +35,15 @@ impl InfluxLine {
         let (mut new_fields, rest) = parse_kv_list(rest, |c| c == ' ')?;
         fields.append(&mut new_fields);
 
-        let timestamp = if let Some((c, rest)) = chomp(rest) {
-            if c != ' ' {
-                return None;
-            }
-            Some(rest.parse().ok()?)
-        } else {
-            None
-        };
+        if !rest.is_empty() {
+            // timestamps are unsupported
+            return None;
+        }
 
         Some(Self {
             name,
             labels,
             fields,
-            _timestamp: timestamp,
         })
     }
 }
