@@ -687,14 +687,6 @@ criteria = "no-sus-blobs"
 version = "0.103.6"
 criteria = "skimmed"
 
-[[exempt.serde_derive]]
-version = "1.0.226"
-criteria = "no-sus-blobs"
-
-[[exempt.serde_derive]]
-version = "1.0.226"
-criteria = "skimmed"
-
 [[exempt.shlex]]
 version = "1.3.0"
 criteria = "no-sus-blobs"
