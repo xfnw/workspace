@@ -24,6 +24,7 @@ macro_rules! assert_cmd {
 }
 
 #[test]
+#[cfg_attr(miri, ignore)]
 fn get_list_add() {
     let db = NamedTempFile::new().unwrap();
     assert_cmd!(
@@ -57,6 +58,7 @@ fn get_list_add() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore)]
 fn stdin() {
     let db = NamedTempFile::new().unwrap();
 
@@ -80,6 +82,7 @@ fn stdin() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore)]
 fn vacuum() {
     let tmp = TempDir::new().unwrap();
 
