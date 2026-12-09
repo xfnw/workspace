@@ -8,8 +8,9 @@
 //! #[derive(Debug, foxerror::FoxError)]
 //! enum Error {
 //!     NamedFields { a: i32, b: i32 },
+//!     UnnamedField(String),
 //!     #[err(msg = "a custom message")]
-//!     WithMessage(String),
+//!     WithMessage,
 //!     /// or the first line of the doc comment
 //!     DocWorksToo,
 //! }
