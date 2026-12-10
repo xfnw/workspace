@@ -42,6 +42,7 @@ where
     }
 }
 
+#[derive(Debug)]
 pub struct AppendKV {
     offsets: RwLock<PatriciaMap<u64>>,
     next_offset: Mutex<u64>,
@@ -61,6 +62,14 @@ impl AppendKV {
 
             let key_len = file.read_u64().await?;
             next_offset += 8 + key_len;
+
+            if next_offset > end {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "absurd key length",
+                ));
+            }
+
             let mut key = vec![0; key_len as usize];
             file.read_exact(&mut key).await?;
 
@@ -240,9 +249,8 @@ impl AppendKV {
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-
     use crate::AppendKV;
+    use std::io;
     use tempfile::{NamedTempFile, tempfile};
     use tokio::{
         fs::File,
@@ -349,6 +357,33 @@ mod tests {
         assert_eq!(
             kv.get_pos(&mut file, "meow").await.unwrap().0,
             file.stream_position().await.unwrap()
+        );
+    }
+
+    #[tokio::test]
+    #[cfg_attr(miri, ignore)]
+    async fn key_length() {
+        let file = tempfile().unwrap();
+        let mut file = File::from_std(file);
+
+        file.write_all(&[0u8; 16]).await.unwrap();
+
+        AppendKV::open(&mut file).await.unwrap();
+
+        file.rewind().await.unwrap();
+        file.write_all(&8u64.to_be_bytes()).await.unwrap();
+
+        assert_eq!(
+            AppendKV::open(&mut file).await.unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+
+        file.rewind().await.unwrap();
+        file.write_all(&9u64.to_be_bytes()).await.unwrap();
+
+        assert_eq!(
+            AppendKV::open(&mut file).await.unwrap_err().kind(),
+            io::ErrorKind::InvalidData
         );
     }
 }
