@@ -18,7 +18,10 @@ use std::{
 };
 use tokio::{
     fs::File,
-    io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt, AsyncWrite, AsyncWriteExt, BufWriter},
+    io::{
+        AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt,
+        AsyncWrite, AsyncWriteExt, BufWriter,
+    },
     sync::{Mutex, MutexGuard},
 };
 
@@ -208,6 +211,22 @@ impl AppendKV {
         .await?
     }
 
+    pub async fn insert_from<F, K, R>(
+        &self,
+        file: &mut F,
+        key: K,
+        value: &mut R,
+        size: u64,
+    ) -> io::Result<()>
+    where
+        F: AsyncWrite + AsyncSeek + AsyncSetLen + Unpin,
+        K: AsRef<[u8]>,
+        R: AsyncBufRead + Unpin,
+    {
+        self.insert_consistent(file, key, size, async |f| copy_exact(value, f, size).await)
+            .await?
+    }
+
     pub async fn try_insert<F, K>(&self, file: &mut F, key: K, size: u64) -> io::Result<()>
     where
         F: AsyncWrite + AsyncSeek + AsyncSetLen + Unpin,
@@ -247,9 +266,32 @@ impl AppendKV {
     }
 }
 
+pub async fn copy_exact<R, W>(src: &mut R, dest: &mut W, mut len: u64) -> io::Result<()>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    while len > 0 {
+        let buf = src.fill_buf().await?;
+        if buf.is_empty() {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "early eof"));
+        }
+
+        #[expect(clippy::cast_possible_truncation)]
+        let consume = std::cmp::min(buf.len() as u64, len) as usize;
+
+        dest.write_all(&buf[..consume]).await?;
+
+        src.consume(consume);
+        len -= consume as u64;
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::AppendKV;
+    use crate::{AppendKV, copy_exact};
     use std::io;
     use tempfile::{NamedTempFile, tempfile};
     use tokio::{
@@ -279,7 +321,7 @@ mod tests {
         kv.insert_slice(&mut buffered, b"wisteria noise", b"woem")
             .await
             .unwrap();
-        kv.insert_slice(&mut buffered, b"wisteria noise", b"meow")
+        kv.insert_from(&mut buffered, b"wisteria noise", &mut b"meow".as_slice(), 4)
             .await
             .unwrap();
         kv.insert(&mut buffered, b"empty", 6).await.unwrap();
@@ -385,5 +427,23 @@ mod tests {
             AppendKV::open(&mut file).await.unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
+    }
+
+    #[tokio::test]
+    async fn copy() {
+        let mut inp = b"meow meow im a cow".as_slice();
+        let mut out = vec![];
+        copy_exact(&mut inp, &mut out, 4).await.unwrap();
+        assert_eq!(out, b"meow");
+        assert_eq!(inp, b" meow im a cow");
+
+        let mut inp = b"awoo".as_slice();
+        let mut out = vec![];
+        assert_eq!(
+            copy_exact(&mut inp, &mut out, 5).await.unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+        assert_eq!(out, b"awoo");
+        assert_eq!(inp, b"");
     }
 }
