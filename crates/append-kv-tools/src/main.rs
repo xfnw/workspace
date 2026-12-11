@@ -2,17 +2,14 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-use append_kv::AppendKV;
+use append_kv::{AppendKV, copy_exact};
 use argh::{FromArgs, from_env};
 use percent_encoding::{CONTROLS, percent_decode_str, percent_encode};
 use regex::bytes::RegexSet;
 use std::{borrow::Cow, error::Error, io, path::PathBuf};
 use tokio::{
     fs::File,
-    io::{
-        AsyncBufRead, AsyncBufReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt, BufReader,
-        BufWriter, copy, stdin, stdout,
-    },
+    io::{AsyncSeekExt, AsyncWriteExt, BufReader, BufWriter, copy, stdin, stdout},
 };
 
 /// tools for append-kv
@@ -78,29 +75,6 @@ struct VacuumArgs {
     destination_file: PathBuf,
 }
 
-async fn copy_exact<R, W>(src: &mut R, dest: &mut W, mut len: u64) -> io::Result<()>
-where
-    R: AsyncBufRead + Unpin,
-    W: AsyncWrite + Unpin,
-{
-    while len > 0 {
-        let buf = src.fill_buf().await?;
-        if buf.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "early eof"));
-        }
-
-        #[expect(clippy::cast_possible_truncation)]
-        let consume = std::cmp::min(buf.len() as u64, len) as usize;
-
-        dest.write_all(&buf[..consume]).await?;
-
-        src.consume(consume);
-        len -= consume as u64;
-    }
-
-    Ok(())
-}
-
 async fn list(db: AppendKV) -> Result<(), Box<dyn Error>> {
     let mut stdout = stdout();
 
@@ -140,10 +114,7 @@ async fn add(mut db_file: File, db: AppendKV, args: AddArgs) -> Result<(), Box<d
     let mut source = BufReader::new(source);
 
     let key: Cow<[u8]> = percent_decode_str(&args.key).into();
-    db.insert_consistent(&mut db_file, &key, len, async move |f| {
-        copy_exact(&mut source, f, len).await
-    })
-    .await??;
+    db.insert_from(&mut db_file, &key, &mut source, len).await?;
 
     Ok(())
 }
@@ -167,9 +138,9 @@ async fn vacuum(db_file: File, db: AppendKV, args: VacuumArgs) -> Result<(), Box
         }
 
         let len = db.get(&mut db_file, &key).await?;
-        new_db.insert(&mut new_file, &key, len).await?;
-
-        copy_exact(&mut db_file, &mut new_file, len).await?;
+        new_db
+            .insert_from(&mut new_file, &key, &mut db_file, len)
+            .await?;
     }
 
     new_file.flush().await?;
