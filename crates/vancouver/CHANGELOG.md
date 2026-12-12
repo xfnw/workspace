@@ -8,6 +8,8 @@ SPDX-License-Identifier: MPL-2.0
 
 ## unreleased
 
+## 0.2.0 - 2026-12-11
+
 ### fixed
 - check no longer incorrectly rejects implied criteria for delta
   audits on criteria where the version is in violation
