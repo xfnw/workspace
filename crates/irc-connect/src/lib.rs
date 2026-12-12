@@ -553,6 +553,7 @@ impl<'a> ConnectionBuilder<'a> {
             MaybeSocks::Clear { inner: stream }
         };
         let stream = if let Some(params) = tls {
+            #[allow(deprecated)]
             let config = ClientConfig::builder();
             let config = match params.verification {
                 TlsVerify::Insecure => {
