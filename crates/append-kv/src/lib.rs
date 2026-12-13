@@ -709,7 +709,7 @@ mod tests {
             }
 
             fn consume(self: std::pin::Pin<&mut Self>, amt: usize) {
-                VORE.set(amt).unwrap()
+                VORE.set(amt).unwrap();
             }
         }
 
