@@ -12,15 +12,19 @@
 #![expect(clippy::cast_possible_truncation)]
 
 use patricia_tree::PatriciaMap;
+use pin_project_lite::pin_project;
 use std::{
+    cmp::min,
     io::{self, SeekFrom},
+    pin::Pin,
     sync::RwLock,
+    task::{Context, Poll, ready},
 };
 use tokio::{
     fs::File,
     io::{
         AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt,
-        AsyncWrite, AsyncWriteExt, BufWriter,
+        AsyncWrite, AsyncWriteExt, BufWriter, ReadBuf,
     },
     sync::{Mutex, MutexGuard},
 };
@@ -117,6 +121,23 @@ impl AppendKV {
         K: AsRef<[u8]>,
     {
         Ok(self.get_pos(file, key).await?.1)
+    }
+
+    pub async fn get_reader<'a, F, K>(
+        &self,
+        file: &'a mut F,
+        key: K,
+    ) -> io::Result<EntryReader<&'a mut F>>
+    where
+        F: AsyncRead + AsyncSeek + Unpin,
+        K: AsRef<[u8]>,
+    {
+        let (initial_offset, length) = self.get_pos(file, key).await?;
+        Ok(EntryReader {
+            inner: file,
+            initial_offset,
+            length,
+        })
     }
 
     pub async fn get_vec<F, K>(&self, file: &mut F, key: K) -> io::Result<Vec<u8>>
@@ -266,6 +287,108 @@ impl AppendKV {
     }
 }
 
+pin_project! {
+    #[must_use = "you should read from this"]
+    pub struct EntryReader<R> {
+        #[pin]
+        inner: R,
+        initial_offset: u64,
+        length: u64,
+    }
+}
+
+impl<R> EntryReader<R> {
+    #[must_use]
+    pub fn initial_offset(&self) -> u64 {
+        self.initial_offset
+    }
+    #[must_use]
+    pub fn remaining_length(&self) -> u64 {
+        self.length
+    }
+}
+
+impl<R> AsyncRead for EntryReader<R>
+where
+    R: AsyncRead,
+{
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let mut project = self.project();
+        // grumble grumble, pull_read takes specifically a ReadBuf
+        // instead of anything that implements BufMut, so we cannot
+        // just use BufMut::limit
+        let amount_initialized = buf.initialized().len() - buf.filled().len();
+        let amount_initialized = min(amount_initialized as u64, *project.length) as usize;
+        // SAFETY: this is fed back into a ReadBuf,
+        // which should uphold the same invariants
+        let outer = unsafe { buf.unfilled_mut() };
+        let clamped = min(outer.len() as u64, *project.length) as usize;
+        let mut sliced_buf = ReadBuf::uninit(&mut outer[..clamped]);
+        // SAFETY: this is less than or equal to how much the provided
+        // buf said was already initialized
+        unsafe { sliced_buf.assume_init(amount_initialized) };
+
+        if let Err(e) = ready!(project.inner.as_mut().poll_read(cx, &mut sliced_buf)) {
+            return Poll::Ready(Err(e));
+        }
+
+        // not doing this when the inner reader is not Ready should be fine,
+        // no data should be getting written to the buffer when Pending
+        let new_initialized = sliced_buf.initialized().len();
+        let new_filled = sliced_buf.filled().len();
+
+        if new_filled == 0 && !outer.is_empty() && *project.length != 0 {
+            return Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "early eof",
+            )));
+        }
+
+        // SAFETY: this is how much sliced_buf says was already initialized
+        unsafe { buf.assume_init(new_initialized) };
+        buf.advance(new_filled);
+        *project.length -= new_filled as u64;
+
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl<R> AsyncBufRead for EntryReader<R>
+where
+    R: AsyncBufRead,
+{
+    fn poll_fill_buf(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<&[u8]>> {
+        let project = self.project();
+
+        let buf = match ready!(project.inner.poll_fill_buf(cx)) {
+            Ok(b) => b,
+            Err(e) => return Poll::Ready(Err(e)),
+        };
+
+        if buf.is_empty() && *project.length != 0 {
+            return Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "early eof",
+            )));
+        }
+
+        let clamped = min(buf.len() as u64, *project.length) as usize;
+
+        Poll::Ready(Ok(&buf[..clamped]))
+    }
+
+    fn consume(self: Pin<&mut Self>, amt: usize) {
+        let project = self.project();
+        let to_consume = min(amt as u64, *project.length) as usize;
+        project.inner.consume(to_consume);
+        *project.length -= to_consume as u64;
+    }
+}
+
 pub async fn copy_exact<R, W>(src: &mut R, dest: &mut W, mut len: u64) -> io::Result<()>
 where
     R: AsyncBufRead + Unpin,
@@ -277,8 +400,7 @@ where
             return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "early eof"));
         }
 
-        #[expect(clippy::cast_possible_truncation)]
-        let consume = std::cmp::min(buf.len() as u64, len) as usize;
+        let consume = min(buf.len() as u64, len) as usize;
 
         dest.write_all(&buf[..consume]).await?;
 
@@ -291,12 +413,12 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::{AppendKV, copy_exact};
+    use crate::{AppendKV, EntryReader, copy_exact};
     use std::io;
     use tempfile::{NamedTempFile, tempfile};
     use tokio::{
         fs::File,
-        io::{AsyncSeekExt, AsyncWriteExt, BufWriter},
+        io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader, BufWriter},
     };
 
     #[tokio::test]
@@ -426,6 +548,101 @@ mod tests {
         assert_eq!(
             AppendKV::open(&mut file).await.unwrap_err().kind(),
             io::ErrorKind::InvalidData
+        );
+    }
+
+    #[tokio::test]
+    #[cfg_attr(miri, ignore)]
+    async fn get_reader() {
+        let file = tempfile().unwrap();
+        let mut file = File::from_std(file);
+        let kv = AppendKV::open(&mut file).await.unwrap();
+
+        kv.insert_from(&mut file, "meow", &mut b"wisteria is a cat".as_slice(), 17)
+            .await
+            .unwrap();
+
+        let mut reader = kv.get_reader(&mut file, "meow").await.unwrap();
+        assert_eq!(reader.initial_offset(), 20);
+        assert_eq!(reader.remaining_length(), 17);
+        let mut out = vec![];
+        tokio::io::copy(&mut reader, &mut out).await.unwrap();
+        assert_eq!(&out, b"wisteria is a cat");
+    }
+
+    #[tokio::test]
+    async fn reader() {
+        let data = b"cold wet cats";
+
+        let mut reader = EntryReader {
+            inner: &mut data.as_slice(),
+            initial_offset: 0,
+            length: 4,
+        };
+        let mut out = vec![];
+        tokio::io::copy(&mut reader, &mut out).await.unwrap();
+        assert_eq!(&out, b"cold");
+
+        let mut reader = EntryReader {
+            inner: &mut data.as_slice(),
+            initial_offset: 0,
+            length: 13,
+        };
+        let mut out = [0u8; 0];
+        reader.read_exact(&mut out).await.unwrap();
+        let mut out = vec![];
+        tokio::io::copy(&mut reader, &mut out).await.unwrap();
+        assert_eq!(&out, b"cold wet cats");
+
+        let mut reader = EntryReader {
+            inner: &mut data.as_slice(),
+            initial_offset: 0,
+            length: 14,
+        };
+        let mut out = vec![];
+        assert_eq!(
+            tokio::io::copy(&mut reader, &mut out)
+                .await
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+    }
+
+    #[tokio::test]
+    async fn reader_buffered() {
+        let data = b"cold wet cats";
+
+        let mut reader = EntryReader {
+            inner: &mut BufReader::new(data.as_slice()),
+            initial_offset: 0,
+            length: 4,
+        };
+        assert_eq!(reader.fill_buf().await.unwrap(), b"cold");
+        reader.consume(3);
+        assert_eq!(reader.fill_buf().await.unwrap(), b"d");
+        reader.consume(1);
+        assert_eq!(reader.fill_buf().await.unwrap(), b"");
+
+        let mut reader = EntryReader {
+            inner: &mut BufReader::new(data.as_slice()),
+            initial_offset: 0,
+            length: 13,
+        };
+        assert_eq!(reader.fill_buf().await.unwrap(), b"cold wet cats");
+        reader.consume(13);
+        assert_eq!(reader.fill_buf().await.unwrap(), b"");
+
+        let mut reader = EntryReader {
+            inner: &mut BufReader::new(data.as_slice()),
+            initial_offset: 0,
+            length: 14,
+        };
+        assert_eq!(reader.fill_buf().await.unwrap(), b"cold wet cats");
+        reader.consume(13);
+        assert_eq!(
+            reader.fill_buf().await.unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
         );
     }
 

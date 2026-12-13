@@ -16,6 +16,7 @@ name = "append-kv"
 version = "0.1.0"
 dependencies = [
  "patricia_tree",
+ "pin-project-lite",
  "tempfile",
  "tokio",
 ]

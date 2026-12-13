@@ -11,6 +11,7 @@ repository.workspace = true
 
 [dependencies]
 patricia_tree = "0.10.2"
+pin-project-lite = "0.2.19"
 tokio = { version = "1.54.1", features = ["fs", "io-util", "sync"] }
 
 [lints]
