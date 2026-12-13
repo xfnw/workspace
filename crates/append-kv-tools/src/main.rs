@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-use append_kv::{AppendKV, copy_exact};
+use append_kv::AppendKV;
 use argh::{FromArgs, from_env};
 use percent_encoding::{CONTROLS, percent_decode_str, percent_encode};
 use regex::bytes::RegexSet;
@@ -92,10 +92,10 @@ async fn list(db: AppendKV) -> Result<(), Box<dyn Error>> {
 async fn get(db_file: File, db: AppendKV, args: GetArgs) -> Result<(), Box<dyn Error>> {
     let mut db_file = BufReader::new(db_file);
     let key: Cow<[u8]> = percent_decode_str(&args.key).into();
-    let len = db.get(&mut db_file, &key).await?;
+    let mut reader = db.get_reader(&mut db_file, &key).await?;
     let mut stdout = stdout();
 
-    copy_exact(&mut db_file, &mut stdout, len).await?;
+    tokio::io::copy(&mut reader, &mut stdout).await?;
 
     Ok(())
 }
