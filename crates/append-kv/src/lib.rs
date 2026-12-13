@@ -414,11 +414,14 @@ where
 #[cfg(test)]
 mod tests {
     use crate::{AppendKV, EntryReader, copy_exact};
-    use std::io;
+    use std::{io, task::Poll};
     use tempfile::{NamedTempFile, tempfile};
     use tokio::{
         fs::File,
-        io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader, BufWriter},
+        io::{
+            AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWriteExt,
+            BufReader, BufWriter,
+        },
     };
 
     #[tokio::test]
@@ -678,6 +681,52 @@ mod tests {
         assert_eq!(
             reader.fill_buf().await.unwrap_err().kind(),
             io::ErrorKind::UnexpectedEof
+        );
+    }
+
+    #[tokio::test]
+    async fn reader_inner_err() {
+        struct FakeReader;
+
+        impl AsyncRead for FakeReader {
+            fn poll_read(
+                self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+                _buf: &mut tokio::io::ReadBuf<'_>,
+            ) -> Poll<io::Result<()>> {
+                Poll::Ready(Err(io::Error::from(io::ErrorKind::BrokenPipe)))
+            }
+        }
+
+        impl AsyncBufRead for FakeReader {
+            fn poll_fill_buf(
+                self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+            ) -> Poll<io::Result<&[u8]>> {
+                Poll::Ready(Err(io::Error::from(io::ErrorKind::Unsupported)))
+            }
+
+            fn consume(self: std::pin::Pin<&mut Self>, _amt: usize) {}
+        }
+
+        let mut reader = EntryReader {
+            inner: FakeReader,
+            initial_offset: 0,
+            length: 69,
+        };
+
+        let mut out = vec![];
+        assert_eq!(
+            tokio::io::copy(&mut reader, &mut out)
+                .await
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::BrokenPipe
+        );
+
+        assert_eq!(
+            reader.fill_buf().await.unwrap_err().kind(),
+            io::ErrorKind::Unsupported
         );
     }
 
