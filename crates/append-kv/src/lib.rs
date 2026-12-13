@@ -686,6 +686,8 @@ mod tests {
 
     #[tokio::test]
     async fn reader_inner_err() {
+        static VORE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
         struct FakeReader;
 
         impl AsyncRead for FakeReader {
@@ -706,7 +708,9 @@ mod tests {
                 Poll::Ready(Err(io::Error::from(io::ErrorKind::Unsupported)))
             }
 
-            fn consume(self: std::pin::Pin<&mut Self>, _amt: usize) {}
+            fn consume(self: std::pin::Pin<&mut Self>, amt: usize) {
+                VORE.set(amt).unwrap()
+            }
         }
 
         let mut reader = EntryReader {
@@ -728,6 +732,10 @@ mod tests {
             reader.fill_buf().await.unwrap_err().kind(),
             io::ErrorKind::Unsupported
         );
+
+        assert_eq!(VORE.get(), None);
+        reader.consume(4);
+        assert_eq!(*VORE.get().unwrap(), 4);
     }
 
     #[tokio::test]
