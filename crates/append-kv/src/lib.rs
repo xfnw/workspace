@@ -607,6 +607,23 @@ mod tests {
                 .kind(),
             io::ErrorKind::UnexpectedEof
         );
+
+        let mut reader = EntryReader {
+            inner: &mut data.as_slice(),
+            initial_offset: 0,
+            length: 20,
+        };
+        let mut out = [0u8; 4];
+        reader.read_exact(&mut out).await.unwrap();
+        assert_eq!(&out, b"cold");
+        reader.read_exact(&mut out).await.unwrap();
+        assert_eq!(&out, b" wet");
+        reader.read_exact(&mut out).await.unwrap();
+        assert_eq!(&out, b" cat");
+        assert_eq!(
+            reader.read_exact(&mut out).await.unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
     }
 
     #[tokio::test]
@@ -640,6 +657,24 @@ mod tests {
         };
         assert_eq!(reader.fill_buf().await.unwrap(), b"cold wet cats");
         reader.consume(13);
+        assert_eq!(
+            reader.fill_buf().await.unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+
+        let mut reader = EntryReader {
+            inner: &mut BufReader::with_capacity(4, data.as_slice()),
+            initial_offset: 0,
+            length: 20,
+        };
+        assert_eq!(reader.fill_buf().await.unwrap(), b"cold");
+        reader.consume(4);
+        assert_eq!(reader.fill_buf().await.unwrap(), b" wet");
+        reader.consume(4);
+        assert_eq!(reader.fill_buf().await.unwrap(), b" cat");
+        reader.consume(4);
+        assert_eq!(reader.fill_buf().await.unwrap(), b"s");
+        reader.consume(1);
         assert_eq!(
             reader.fill_buf().await.unwrap_err().kind(),
             io::ErrorKind::UnexpectedEof
