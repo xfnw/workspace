@@ -12,7 +12,7 @@ use tempfile::{NamedTempFile, TempDir};
 static BIN: &str = env!("CARGO_BIN_EXE_akv");
 
 macro_rules! assert_cmd {
-    ($bin:expr, ($($arg:expr$(,)?)*), $stdout:expr, $stderr:expr, $status:expr) => {
+    ($bin:expr, ($($arg:expr),* $(,)?), $stdout:expr, $stderr:expr, $status:expr) => {
         let cmd = Command::new($bin)
             $( .arg($arg) )*
             .output()
