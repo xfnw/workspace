@@ -16,30 +16,44 @@ function boop() {
 		res.json().then(s => update(s));
 	});
 }
+function lazy(e, v) {
+	if (e.textContent != v) e.textContent = v;
+}
 function update(s) {
-	document.getElementById("job_status").textContent = s.job_active ? "active" : "dead";
-	document.getElementById("job_sent").textContent = s.job_sent;
-	document.getElementById("job_total").textContent = s.job_total;
-	document.getElementById("autojoin").textContent = s.autojoin;
-	document.getElementById("clients").replaceChildren(...s.clients.map((c,i) => {
+	lazy(document.getElementById("job_status"), s.job_active ? "active" : "dead");
+	lazy(document.getElementById("job_sent"), s.job_sent);
+	lazy(document.getElementById("job_total"), s.job_total);
+	lazy(document.getElementById("autojoin"), s.autojoin);
+	var c = document.getElementById("clients");
+	if (c.children.length > s.clients.length) c.replaceChildren();
+	for (var i = c.children.length; i < s.clients.length; ++i) {
 		var row = document.createElement("tr");
 		var slot = document.createElement("td");
 		slot.textContent = i;
 		row.appendChild(slot);
-		if (c) {
-			var nick = document.createElement("td");
-			nick.textContent = c.nick;
-			row.appendChild(nick);
+		c.appendChild(row);
+	}
+	for (var i = 0; i < s.clients.length; ++i) {
+		var ci = c.children[i];
+		var si = s.clients[i];
+		if (si == null) {
+			while (ci.children.length > 1) ci.removeChild(ci.lastChild);
+			continue;
+		}
+		if (ci.children.length <= 1) ci.appendChild(document.createElement("td"));
+		lazy(ci.children[1], si.nick);
+		if (ci.children.length <= 2) {
 			var active = document.createElement("td");
 			active.innerHTML = '<input type=checkbox onclick="tgl(this,'+i+')">';
-			active.children[0].checked = c.active;
-			row.appendChild(active);
+			ci.appendChild(active);
+		}
+		if (ci.children[2].firstChild.checked != si.active) ci.children[2].firstChild.checked = si.active;
+		if (ci.children.length <= 3) {
 			var raw = document.createElement("td");
 			raw.innerHTML = '<button onclick="raw('+i+')">raw</button>';
-			row.appendChild(raw);
+			ci.appendChild(raw);
 		}
-		return row;
-	}));
+	}
 }
 function tgl(t,i) {
 	if (t.checked) {
